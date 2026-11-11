@@ -1,6 +1,6 @@
 (()=>{"use strict";
 const URL="https://ocmvthymdjkrhmdyieim.supabase.co",KEY="sb_publishable_OnchBsvLE3RVA-EualXSSA_pfVvFpTW";
-const S={products:[],filtered:[],cart:JSON.parse(localStorage.getItem("dhCart")||"[]"),cat:"all",q:"",sort:"newest",wa:"22792617092"};
+const S={products:[],filtered:[],cart:JSON.parse(localStorage.getItem("dhCart")||"[]"),cat:"all",q:"",sort:"newest",wa:"22799712968"};
 const $=x=>document.getElementById(x),money=n=>Number(n||0).toLocaleString("fr-FR")+" FCFA";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&#039;","'":"&#039;"}[c]));
 async function api(path,opt={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(URL+"/rest/v1/"+path,{...opt,signal:c.signal,headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json",...(opt.headers||{})}}),txt=await r.text();let d=null;try{d=txt?JSON.parse(txt):null}catch{}if(!r.ok)throw Error(d?.message||d?.hint||txt||"Erreur HTTP "+r.status);return d}finally{clearTimeout(t)}}
