@@ -30,7 +30,7 @@ function dhEnsureVariants() {
   box.innerHTML = `
     <strong style="display:block;margin-bottom:12px;">🛍️ Tailles et couleurs</strong>
     <label style="display:block;font-weight:bold;margin-bottom:6px;">Tailles</label>
-    <input id="dhProductSizes" type="text" placeholder="38, 40, 42, 44 ou M, L, XL, XXL"
+    <input id="dhProductSizes" type="text" placeholder="M, L, XL, XXL ou 32, 34, 36, 38"
       style="width:100%;padding:11px;border:1px solid #ccc;border-radius:8px;margin-bottom:5px;">
     <small style="display:block;color:#666;margin-bottom:12px;">Sépare les tailles par des virgules. Laisse vide si aucune taille.</small>
     <label style="display:block;font-weight:bold;margin-bottom:6px;">Couleurs</label>
@@ -43,11 +43,7 @@ function dhEnsureVariants() {
 }
 function dhVariants(id) {
   const el = document.getElementById(id);
-  if (!el) return [];
-  const s = String(el.value || "").trim();
-  if (!s) return [];
-  if (/^\d+(?:\.\s*\d+)+$/.test(s)) return s.split(/\s*\.\s*/).map(v => v.trim()).filter(Boolean);
-  return s.split(/[,;\n|/]+/).map(v => v.trim()).filter(Boolean);
+  return el ? el.value.split(",").map(v => v.trim()).filter(Boolean) : [];
 }
 function dhSetVariants(id, values) {
   const el = document.getElementById(id);
@@ -765,16 +761,13 @@ async function deleteProduct(id) {
 
   try {
 
-    const deleted = await api(
+    await api(
       `products?id=eq.${id}`,
       {
-        method: "DELETE",
-        headers: {"Prefer":"return=representation"}
+        method: "DELETE"
       }
     );
-    if (Array.isArray(deleted) && deleted.length === 0) {
-      throw new Error("Le produit n'a pas pu être supprimé. Vérifiez la politique DELETE des produits dans Supabase.");
-    }
+
 
     await loadDashboard();
 
@@ -1268,77 +1261,53 @@ if (
 
 
 async function saveWhatsappNumber() {
-
-  const number =
-    whatsappNumberInput.value
-      .trim()
-      .replace(/\s+/g, "");
-
+  const number = whatsappNumberInput.value.trim().replace(/\s+/g, "");
 
   if (!number) {
-
-    whatsappMessage.textContent =
-      "❌ Veuillez entrer un numéro.";
-
+    whatsappMessage.textContent = "❌ Veuillez entrer un numéro.";
     return;
   }
-
 
   if (!/^[0-9]{8,15}$/.test(number)) {
-
-    whatsappMessage.textContent =
-      "❌ Numéro invalide. Exemple : 22792617092";
-
+    whatsappMessage.textContent = "❌ Numéro invalide. Exemple : 22792617092";
     return;
   }
 
-
   saveWhatsappBtn.disabled = true;
-
-  whatsappMessage.textContent =
-    "⏳ Enregistrement...";
-
+  whatsappMessage.textContent = "⏳ Enregistrement...";
 
   try {
+    // Retrouver l'identifiant réel de la ligne de paramètres.
+    const settingsRows = await api("shop_settings?select=id&limit=1");
 
-    await api(
-      "shop_settings?id=eq.1",
+    if (!Array.isArray(settingsRows) || settingsRows.length === 0 || settingsRows[0].id == null) {
+      throw new Error("Aucune ligne de paramètres trouvée dans shop_settings.");
+    }
+
+    const settingsId = encodeURIComponent(String(settingsRows[0].id));
+    const updatedRows = await api(
+      `shop_settings?id=eq.${settingsId}&select=id,whatsapp_number`,
       {
         method: "PATCH",
-
-        headers: {
-          "Prefer": "return=minimal"
-        },
-
-        body: JSON.stringify({
-          whatsapp_number: number
-        })
+        headers: { "Prefer": "return=representation" },
+        body: JSON.stringify({ whatsapp_number: number })
       }
     );
 
+    // Ne jamais annoncer une réussite si Supabase n'a modifié aucune ligne.
+    if (!Array.isArray(updatedRows) || updatedRows.length === 0 || String(updatedRows[0].whatsapp_number || "") !== number) {
+      throw new Error("Supabase n'a confirmé aucune modification du numéro.");
+    }
 
-    whatsappMessage.textContent =
-      "✅ Numéro WhatsApp enregistré avec succès.";
-
+    whatsappNumberInput.value = updatedRows[0].whatsapp_number;
+    whatsappMessage.textContent = "✅ Numéro WhatsApp enregistré et vérifié.";
   } catch (error) {
-
-    console.error(
-      "ERREUR WHATSAPP :",
-      error
-    );
-
-    whatsappMessage.textContent =
-      "❌ Erreur : " +
-      error.message;
-
+    console.error("ERREUR WHATSAPP :", error);
+    whatsappMessage.textContent = "❌ Enregistrement non confirmé : " + error.message;
   } finally {
-
     saveWhatsappBtn.disabled = false;
-
   }
-
-   }
-
+}
 
 /* DH — COMMANDES COMPLÈTES ET STATUT */
 function dhStatusOptions(current) {
@@ -1412,31 +1381,9 @@ function renderDHOrders(orders) {
         <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <small style="color:#777;">📅 ${escapeHtml(date)}</small>
           <small style="color:#777;">Réf. : ${escapeHtml(reference)}</small>
-          <button type="button" class="dh-delete-order" data-order-id="${escapeHtml(String(order.id))}" style="border:0;background:#111;color:#fff;border-radius:9px;padding:8px 12px;font-weight:700;cursor:pointer;">Supprimer la commande</button>
         </div>
       </div>`;
   }).join("");
-
-  document.querySelectorAll(".dh-delete-order").forEach(button => {
-    button.addEventListener("click", async function() {
-      const id = this.dataset.orderId;
-      if (!confirm("Supprimer définitivement cette commande ?")) return;
-      this.disabled = true;
-      try {
-        const deleted = await api(`orders?id=eq.${encodeURIComponent(id)}`, {
-          method: "DELETE",
-          headers: {"Prefer":"return=representation"}
-        });
-        if (Array.isArray(deleted) && deleted.length === 0) {
-          throw new Error("La commande n'a pas pu être supprimée. Vérifiez la politique DELETE des commandes dans Supabase.");
-        }
-        await loadDashboard();
-      } catch (error) {
-        this.disabled = false;
-        alert("Impossible de supprimer la commande : " + error.message);
-      }
-    });
-  });
 
   document.querySelectorAll(".dh-order-status").forEach(select => {
     select.addEventListener("change", async function() {
